@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::ffi::OsString;
 use std::time::Instant;
-use std::{env, fs, cmp};
+use std::{cmp, env, fs};
 
 fn get_first_arg() -> Result<OsString, Box<dyn Error>> {
     match env::args_os().nth(1) {
@@ -12,45 +12,40 @@ fn get_first_arg() -> Result<OsString, Box<dyn Error>> {
     }
 }
 
-fn find_position(resolved: &mut HashMap<String, (i32, i32)>, between: &HashMap<String, (String, String)>, positions: &HashMap<String, (i32, i32, String)>, target: &String) -> (i32, i32) {
-    let mut pos = (0, 0);
+fn find_position(
+    resolved: &mut HashMap<String, (i32, i32)>,
+    between: &HashMap<String, Vec<(String, String)>>,
+    positions: &HashMap<String, Vec<(i32, i32, String)>>,
+    target: &String,
+) -> Option<(i32, i32)> {
     if let Some(p) = resolved.get(target) {
-        return *p;
-    } else if let Some(p) = between.get(target) {
-        let p0 = find_position(resolved, between, positions, &p.0);
-        let p1 = find_position(resolved, between, positions, &p.1);
-        pos = ((p0.0 - p1.0).abs() / 2 + cmp::min(p0.0, p1.0), (p0.1 - p1.1).abs() / 2 + cmp::min(p0.1, p1.1));
-        resolved.insert(target.to_string(), pos);
-    } else if let Some(p) = positions.get(target) {
-        let loc = find_position(resolved, between, positions, &p.2);
-        pos = (p.0 + loc.0, p.1 + loc.1);
-        resolved.insert(target.to_string(), pos);
-    }
-    else {
-        /*
-        for (k, v) in between.iter() {
-            if target.to_string() == v.0 {
-
-            } else if target.to_string() == v.1 {
-
+        return Some(*p);
+    } else if let Some(p_vec) = between.get(target) {
+        for p in p_vec {
+            if let Some(p0) = find_position(resolved, between, positions, &p.0) {
+                if let Some(p1) = find_position(resolved, between, positions, &p.1) {
+                    let pos = (
+                        (p0.0 - p1.0).abs() / 2 + cmp::min(p0.0, p1.0),
+                        (p0.1 - p1.1).abs() / 2 + cmp::min(p0.1, p1.1),
+                    );
+                    resolved.insert(target.to_string(), pos);
+                    return Some(pos);
+                }
             }
         }
-
-        for (k, v) in positions.iter() {
-            if target.to_string() == v.2 {
-                println!("Whazzup {target} == {}", v.2);
-                let loc = find_position(resolved, between, positions, k);
-                pos = (loc.0 - v.0, loc.1 - v.1);
-                println!("{target} = {loc:?} - {v:?} -> {pos:?}");
+    } else if let Some(p_vec) = positions.get(target) {
+        for p in p_vec {
+            if let Some(loc) = find_position(resolved, between, positions, &p.2) {
+                let pos = (p.0 + loc.0, p.1 + loc.1);
                 resolved.insert(target.to_string(), pos);
-                return pos;
+                return Some(pos);
             }
         }
-         */
+    } else {
         println!("Should never get here.... {}", target);
     }
 
-    pos
+    None
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -62,9 +57,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let mut resolved = HashMap::new();
 
-    let mut between = HashMap::new();
+    let mut between: HashMap<String, Vec<(String, String)>> = HashMap::new();
 
-    let mut positions = HashMap::new();
+    let mut positions: HashMap<String, Vec<(i32, i32, String)>> = HashMap::new();
 
     for line in fs::read_to_string(file_path)?.lines() {
         for caps in fixre.captures_iter(line) {
@@ -87,7 +82,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                     let loca = str.as_str().to_string();
                     if let Some(str) = caps.get(3) {
                         let locb = str.as_str().to_string();
-                        between.insert(loc, (loca, locb));
+                        between.entry(loc).or_default().push((loca, locb));
                     }
                 }
             }
@@ -99,10 +94,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 if let Some(str) = caps.get(2) {
                     let x = str.as_str().parse::<i32>()?;
                     if let Some(str) = caps.get(3) {
-                       let y = str.as_str().parse::<i32>()?;
+                        let y = str.as_str().parse::<i32>()?;
                         if let Some(str) = caps.get(4) {
-                           let z = str.as_str().to_string();
-                           positions.insert(loc, (x, y, z));
+                            let z = str.as_str().to_string();
+                            positions.entry(loc).or_default().push((x, y, z));
                         }
                     }
                 }
@@ -112,7 +107,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let start = Instant::now();
 
-    let pos = find_position(&mut resolved, &between, &positions, &"SHOVEL".to_string());
+    let pos = find_position(&mut resolved, &between, &positions, &"SHOVEL".to_string()).unwrap();
 
     let duration = start.elapsed();
 
