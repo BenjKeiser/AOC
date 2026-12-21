@@ -1,9 +1,11 @@
 use regex::Regex;
-use std::collections::HashMap;
+use z3::ast::Real;
+use std::collections::{HashMap, HashSet};
 use std::error::Error;
 use std::ffi::OsString;
 use std::time::Instant;
-use std::{cmp, env, fs};
+use std::{env, fs};
+use z3::{self, SatResult, Solver};
 
 fn get_first_arg() -> Result<OsString, Box<dyn Error>> {
     match env::args_os().nth(1) {
@@ -25,8 +27,8 @@ fn find_position(
             if let Some(p0) = find_position(resolved, between, positions, &p.0) {
                 if let Some(p1) = find_position(resolved, between, positions, &p.1) {
                     let pos = (
-                        (p0.0 - p1.0).abs() / 2 + cmp::min(p0.0, p1.0),
-                        (p0.1 - p1.1).abs() / 2 + cmp::min(p0.1, p1.1),
+                        (p0.0 + p1.0) / 2,
+                        (p0.1 + p1.1) / 2,
                     );
                     resolved.insert(target.to_string(), pos);
                     return Some(pos);
@@ -46,6 +48,90 @@ fn find_position(
     }
 
     None
+}
+
+fn get_variables(
+    resolved: &HashMap<String, (i32, i32)>,
+    between: &HashMap<String, Vec<(String, String)>>,
+    positions: &HashMap<String, Vec<(i32, i32, String)>>,
+) -> HashSet<String> {
+    let mut variables = HashSet::new();
+
+    for (k, _v) in resolved {
+        variables.insert(k.to_string());
+    }
+    for (k, vs) in between {
+        variables.insert(k.to_string());
+        for v in vs {
+            variables.insert(v.0.to_string());
+            variables.insert(v.1.to_string());
+        }
+    }
+    for (k, vs) in positions {
+        variables.insert(k.to_string());
+        for v in vs {
+            variables.insert(v.2.to_string());
+        }
+    }
+    variables
+}
+
+
+fn solve_unique(solver: &Solver, var: &Real) -> Option<f64> {
+    let v = solver.check_and_get_model(var, true)?;
+
+    // Check that no other value is possible
+    solver.push();
+    solver.assert(var.ne(&v));
+    let unique = solver.check() == SatResult::Unsat;
+    solver.pop(1).unwrap();
+
+    if !unique {
+        eprintln!("warning: {v} is not the only solution");
+    }
+    Some(v.approx_f64())
+}
+
+fn solve_z3(
+    resolved: &HashMap<String, (i32, i32)>,
+    between: &HashMap<String, Vec<(String, String)>>,
+    positions: &HashMap<String, Vec<(i32, i32, String)>>,
+    target: &str,
+) -> (f64, f64) {
+    let variables = get_variables(resolved, between, positions);
+
+    let mut vars = HashMap::new();
+    for v in variables {
+        let f = Real::new_const(v.as_str());
+        vars.insert(v, f);
+    }
+
+    let solver_x = Solver::new();
+    let solver_y = Solver::new();
+
+    for (k, v) in resolved.iter() {
+        solver_x.assert(vars[k].eq(Real::from_rational(v.0 as i64, 1)));
+        solver_y.assert(vars[k].eq(Real::from_rational(v.1 as i64, 1)));
+    }
+
+    for (k, vs) in between.iter() {
+        for v in vs {
+            solver_x.assert(vars[k].eq((&vars[&v.0] + &vars[&v.1]) / Real::from_rational(2, 1)));
+            solver_y.assert(vars[k].eq((&vars[&v.0] + &vars[&v.1]) / Real::from_rational(2, 1)));
+        }
+    }
+
+    for (k, vs) in positions.iter() {
+        for v in vs {
+            solver_x.assert((&vars[k] - &vars[&v.2]).eq(Real::from_rational(v.0 as i64, 1)));
+            solver_y.assert((&vars[k] - &vars[&v.2]).eq(Real::from_rational(v.1 as i64, 1)));
+        }
+    }
+
+    let x = solve_unique(&solver_x, &vars[target]).expect("x unsat");
+    let y = solve_unique(&solver_y, &vars[target]).expect("y unsat");
+
+    (x, y)
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -107,7 +193,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let start = Instant::now();
 
-    let pos = find_position(&mut resolved, &between, &positions, &"SHOVEL".to_string()).unwrap();
+    let mut r = resolved.clone();
+    let pos = find_position(&mut r, &between, &positions, &"SHOVEL".to_string()).unwrap();
 
     let duration = start.elapsed();
 
@@ -122,7 +209,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let start = Instant::now();
 
-    let pos = find_position(&mut resolved, &between, &positions, &"X".to_string());
+    let pos = solve_z3(&resolved, &between, &positions, "X");
 
     let duration = start.elapsed();
 
