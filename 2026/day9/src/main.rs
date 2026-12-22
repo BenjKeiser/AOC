@@ -1,3 +1,4 @@
+//use std::collections::BTreeSet;
 use std::error::Error;
 use std::ffi::OsString;
 use std::time::Instant;
@@ -126,6 +127,15 @@ fn blocks_bot(mb: &Grid, y: usize, x: usize) -> bool {
     true
 }
 
+fn is_dot(mb: &Grid, pos: &Point, dir: &Direction) -> bool {
+    if mb.is_move_valid(pos, dir) {
+        if mb[(pos.y as i32 + dir.y) as usize][(pos.x as i32 + dir.x) as usize] == '.' {
+            return true;
+        }
+    }
+    false
+}
+
 fn get_corners(mb: &mut Grid) {
     for y in 0..mb.len() {
         for x in 0..mb[0].len() {
@@ -233,6 +243,277 @@ fn get_connection(mb: &mut Grid) {
     }
 }
 
+/*/
+fn get_group(mb: &Grid, pos: &Point, visited: &mut Vec<Vec<bool>>) -> BTreeSet<(usize, usize)> {
+    let mut group = BTreeSet::new();
+
+    let mut queue = Vec::new();
+    queue.push(*pos);
+    while !queue.is_empty() {
+        if let Some(p) = queue.pop() {
+            if !visited[p.y][p.x] {
+                visited[p.y][p.x] = true;
+                if mb[p.y][p.x] == '.' {
+                    group.insert((p.y, p.x));
+                    let mut nbs = mb.get_neighbours(&p, false);
+                    queue.append(&mut nbs);
+                }
+            }
+        }
+    }
+
+    group
+}
+
+fn get_groups(mb: &Grid) -> Vec<BTreeSet<(usize, usize)>> {
+    let mut groups = Vec::new();
+
+    let mut visited = vec![vec![false; mb[0].len()];mb.len()];
+
+    for y in 0..mb.len() {
+        for x in 0..mb[0].len() {
+            if !visited[y][x] {
+                if mb[y][x] == '.' {
+                    groups.push(get_group(mb, &Point{x:x, y:y}, &mut visited));
+                }
+                visited[y][x] = true;
+            }
+        }
+    }
+
+    groups
+}
+
+*/
+
+fn get_start(mb: &Grid) -> Option<Point> {
+    if mb[0][0] == 'F' {
+        return Some(Point { x: 0, y: 0 });
+    }
+    None
+}
+
+fn get_next(mb: &Grid, pos: &Point) -> Vec<Point> {
+    let mut neighbours = Vec::new();
+    let cpos = mb[pos.y][pos.x];
+    match cpos {
+        '|' => {
+            if connects_top(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: -1, x: 0 }) {
+                neighbours.push(Point {
+                    x: pos.x,
+                    y: pos.y - 1,
+                })
+            };
+            if connects_bot(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 1, x: 0 }) {
+                neighbours.push(Point {
+                    x: pos.x,
+                    y: pos.y + 1,
+                })
+            };
+        }
+        '-' => {
+            if connects_left(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: -1 }) {
+                neighbours.push(Point {
+                    x: pos.x - 1,
+                    y: pos.y,
+                })
+            };
+            if connects_right(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: 1 }) {
+                neighbours.push(Point {
+                    x: pos.x + 1,
+                    y: pos.y,
+                })
+            };
+        }
+        'F' => {
+            if connects_bot(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 1, x: 0 }) {
+                neighbours.push(Point {
+                    x: pos.x,
+                    y: pos.y + 1,
+                })
+            };
+            if connects_right(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: 1 }) {
+                neighbours.push(Point {
+                    x: pos.x + 1,
+                    y: pos.y,
+                })
+            };
+        }
+        '7' => {
+            if connects_bot(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 1, x: 0 }) {
+                neighbours.push(Point {
+                    x: pos.x,
+                    y: pos.y + 1,
+                })
+            };
+            if connects_left(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: -1 }) {
+                neighbours.push(Point {
+                    x: pos.x - 1,
+                    y: pos.y,
+                })
+            };
+        }
+        'L' => {
+            if connects_top(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: -1, x: 0 }) {
+                neighbours.push(Point {
+                    x: pos.x,
+                    y: pos.y - 1,
+                })
+            };
+            if connects_right(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: 1 }) {
+                neighbours.push(Point {
+                    x: pos.x + 1,
+                    y: pos.y,
+                })
+            };
+        }
+        'J' => {
+            if connects_top(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: -1, x: 0 }) {
+                neighbours.push(Point {
+                    x: pos.x,
+                    y: pos.y - 1,
+                })
+            };
+            if connects_left(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: -1 }) {
+                neighbours.push(Point {
+                    x: pos.x - 1,
+                    y: pos.y,
+                })
+            };
+        }
+        _ => {}
+    }
+
+    neighbours
+}
+
+fn get_possible_dot(mb: &Grid, pos: &Point, from: &Point) -> Vec<char> {
+    let mut cs = Vec::new();
+
+    if mb[pos.y][pos.x] == '.' {
+        let dir = Direction {
+            x: pos.x as i32 - from.x as i32,
+            y: pos.y as i32 - from.y as i32,
+        };
+        match dir {
+            Direction { x: 0, y: 1 } => {
+                //from top so we check left, bot, right
+                if connects_bot(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 1, x: 0 }) {
+                    cs.push('|');
+                }
+                if connects_left(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: -1 }) {
+                    cs.push('J');
+                }
+                if connects_right(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: 1 }) {
+                    cs.push('L');
+                }
+            }
+            Direction { x: 0, y: -1 } => {
+                //from bot so we check left, top, right
+                if connects_top(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: -1, x: 0 }) {
+                    cs.push('|');
+                }
+                if connects_left(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: -1 }) {
+                    cs.push('7');
+                }
+                if connects_right(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: 1 }) {
+                    cs.push('F');
+                }
+            }
+            Direction { x: 1, y: 0 } => {
+                //from left so we check top, right, bot
+                if connects_top(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: -1, x: 0 }) {
+                    cs.push('J');
+                }
+                if connects_right(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: 1 }) {
+                    cs.push('-');
+                }
+                if connects_bot(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 1, x: 0 }) {
+                    cs.push('7');
+                }
+            }
+            Direction { x: -1, y: 0 } => {
+                //from right so we check top, left, bot
+                if connects_top(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: -1, x: 0 }) {
+                    cs.push('L');
+                }
+                if connects_left(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 0, x: -1 }) {
+                    cs.push('-');
+                }
+                if connects_bot(mb, pos.y, pos.x) || is_dot(mb, pos, &Direction { y: 1, x: 0 }) {
+                    cs.push('F');
+                }
+            }
+            _ => {}
+        }
+    }
+    cs
+}
+
+fn explore(
+    mb: &mut Grid,
+    pos: &Point,
+    from: &Point,
+    target: &Point,
+    visited: &mut Vec<Vec<bool>>,
+) -> Option<Grid> {
+    if pos != target {
+        if !visited[pos.y][pos.x] {
+            visited[pos.y][pos.x] = true;
+            if mb[pos.y][pos.x] != '.' {
+                let nbs = get_next(mb, pos);
+                for n in nbs {
+                    if n != *from {
+                        if let Some(g) = explore(mb, &n, pos, target, visited) {
+                            return Some(g);
+                        } 
+                    }
+                }
+            } else {
+                let ps = get_possible_dot(mb, pos, from);
+                for p in ps {
+                    mb[pos.y][pos.x] = p;
+                    let nbs = get_next(mb, pos);
+                    for n in nbs {
+                        if n != *from {
+                            if let Some(g) = explore(mb, &n, pos, target, visited) {
+                                return Some(g);
+                            } 
+                        }
+                    }
+                }
+                mb[pos.y][pos.x] = '.';
+            }
+            visited[pos.y][pos.x] = false;
+        }
+    } else {
+        for y in 0..mb.len() {
+            for x in 0..mb[0].len() {
+                if !(mb[y][x] == '#' || visited[y][x] == true) {
+                    return None;
+                }
+            }
+        }
+        return Some(mb.clone());
+    }
+
+    None
+}
+
+fn find_path(mb: &Grid, start: &Point) -> Option<Grid> {
+    let n = get_next(mb, start);
+
+    let mut visited = vec![vec![false; mb[0].len()]; mb.len()];
+    visited[start.y][start.x] = true;
+
+    let mut mainb = mb.clone();
+
+    if let Some(mainboard) = explore(&mut mainb, &n[0], start, start, &mut visited) {
+        return Some(mainboard);
+    }
+    None
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let file_path = get_first_arg()?;
 
@@ -252,7 +533,6 @@ fn main() -> Result<(), Box<dyn Error>> {
             break;
         }
     }
-    println!("{mainboard}");
 
     let time = get_print_time(&mainboard);
 
@@ -267,15 +547,31 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     let start = Instant::now();
 
-    let duration = start.elapsed();
-    println!(
-        "Part2: {} | {}s {}ms {}µs {}ns",
-        2,
-        duration.as_secs(),
-        duration.subsec_millis(),
-        duration.subsec_micros() % 1000,
-        duration.subsec_nanos() % 1000
-    );
+    /*
+    let groups = get_groups(&mainboard);
+    for g in groups {
+        println!("{g:?}");
+    }
+    */
+
+    if let Some(sp) = get_start(&mainboard) {
+        if let Some(mb) = find_path(&mainboard, &sp) {
+            let time = get_print_time(&mb);
+            let duration = start.elapsed();
+            println!(
+                "Part2: {} | {}s {}ms {}µs {}ns",
+                time,
+                duration.as_secs(),
+                duration.subsec_millis(),
+                duration.subsec_micros() % 1000,
+                duration.subsec_nanos() % 1000
+            );
+        } else {
+            println!("Part 2: No solution found!");
+        }
+    } else {
+        println!("No Start found!");
+    }
 
     Ok(())
 }
