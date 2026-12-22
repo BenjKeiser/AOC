@@ -26,11 +26,44 @@ fn get_password(seed: &String, pstart: usize, plength: usize) -> String {
     let mut count = 1;
     while pw.len() < (pstart + plength) as usize {
         iterate_string(&mut pw, count);
-
         count += 1;
     }
 
     pw[pstart-1..pstart+plength-1].to_string()
+}
+
+//string length is pw_len + n*(n+1) / 2 -> n^2 + n + 2*(pw_len - idx) = 0
+fn get_index(pw_len: usize, idx: usize) -> usize {
+    let a = 1 as f64;
+    let b = 1 as f64;
+    let c = 2f64 * (pw_len as f64 - idx as f64);
+    let plus = (-b+f64::sqrt(f64::powf(b,2f64)-4f64*a*c)) / 2f64*a;
+    let minus = (-b-f64::sqrt(f64::powf(b,2f64)-4f64*a*c)) / 2f64*a;
+    let step;
+    if plus > 0f64 {
+        step = plus.ceil() as usize;
+    }
+    else {
+        step = minus.ceil() as usize;
+    }
+
+    let prev_len = (step-1) * (step) / 2 + pw_len;
+    let prev_idx = idx % prev_len;
+
+    let nidx = step + (step - prev_idx);
+
+    nidx
+}
+
+fn get_nth_character(seed: &String, c: usize) -> char {
+    if c > 0 && c <= seed.len() {
+        let ch: Vec<char> = seed.chars().collect();
+        return ch[c - 1];
+    }
+    else {        
+        let idx = get_index(seed.len(), c);
+        return get_nth_character(seed, idx);
+    }
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -81,11 +114,17 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let start = Instant::now();
 
+    let mut pw = Vec::new();
+    let offset = 100000000000000usize;
+    for i in pstart+offset..pstart+offset+plength {
+        pw.push(get_nth_character(&seed, i));
+    }
+
     let duration = start.elapsed();
 
     println!(
-        "Part2: {:} | {}s {}ms {}µs {}ns",
-        2,
+        "Part2: {} | {}s {}ms {}µs {}ns",
+        pw.iter().collect::<String>(),
         duration.as_secs(),
         duration.subsec_millis(),
         duration.subsec_micros() % 1000,
