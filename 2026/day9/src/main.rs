@@ -3,7 +3,7 @@ use std::ffi::OsString;
 use std::time::Instant;
 use std::{env, fs};
 
-use grid::Grid;
+use grid::{Direction, Grid, Point};
 
 fn get_first_arg() -> Result<OsString, Box<dyn Error>> {
     match env::args_os().nth(1) {
@@ -12,10 +12,10 @@ fn get_first_arg() -> Result<OsString, Box<dyn Error>> {
     }
 }
 
-fn get_base_time(c: &char) -> usize{
+fn get_base_time(c: &char) -> usize {
     match c {
-        '-' => 2,
-        '|' => 3,
+        '|' => 2,
+        '-' => 3,
         'F' => 5,
         '7' => 7,
         'L' => 11,
@@ -28,10 +28,209 @@ fn get_print_time(mb: &Grid) -> usize {
     let mut time = 0;
     for y in 0..mb.len() {
         for x in 0..mb[0].len() {
-            time += get_base_time(&mb[y][x]) * (1+y+x*1000);
+            time += get_base_time(&mb[y][x]) * (1 + y + x * 1000);
         }
     }
     time
+}
+
+fn connects_left(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: 0, x: -1 }) {
+        if mb[y][x - 1] == '-' || mb[y][x - 1] == 'L' || mb[y][x - 1] == 'F' {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn connects_right(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: 0, x: 1 }) {
+        if mb[y][x + 1] == '-' || mb[y][x + 1] == '7' || mb[y][x + 1] == 'J' {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn connects_top(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: -1, x: 0 }) {
+        if mb[y - 1][x] == '|' || mb[y - 1][x] == '7' || mb[y - 1][x] == 'F' {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn connects_bot(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: 1, x: 0 }) {
+        if mb[y + 1][x] == '|' || mb[y + 1][x] == 'L' || mb[y + 1][x] == 'J' {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn blocks_left(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: 0, x: -1 }) {
+        if mb[y][x - 1] == '#' || mb[y][x - 1] == '7' || mb[y][x - 1] == 'J' || mb[y][x - 1] == '|'
+        {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    true
+}
+
+fn blocks_right(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: 0, x: 1 }) {
+        if mb[y][x + 1] == '#' || mb[y][x + 1] == 'F' || mb[y][x + 1] == 'L' || mb[y][x + 1] == '|'
+        {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    true
+}
+
+fn blocks_top(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: -1, x: 0 }) {
+        if mb[y - 1][x] == '#' || mb[y - 1][x] == 'L' || mb[y - 1][x] == 'J' || mb[y - 1][x] == '-'
+        {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    true
+}
+
+fn blocks_bot(mb: &Grid, y: usize, x: usize) -> bool {
+    if mb.is_move_valid(&Point { x: x, y: y }, &Direction { y: 1, x: 0 }) {
+        if mb[y + 1][x] == '#' || mb[y + 1][x] == '7' || mb[y + 1][x] == 'F' || mb[y + 1][x] == '-'
+        {
+            return true;
+        } else {
+            return false;
+        }
+    }
+
+    true
+}
+
+fn get_corners(mb: &mut Grid) {
+    for y in 0..mb.len() {
+        for x in 0..mb[0].len() {
+            if mb[y][x] == '.' {
+                let pos = Point { x: x, y: y };
+                let nbs = mb.get_neighbours(&pos, false);
+                if nbs.len() == 2 {
+                    //corner point
+                    if y == 0 && x == 0 {
+                        mb[y][x] = 'F';
+                    } else if y == mb.len() - 1 && x == 0 {
+                        mb[y][x] = 'L';
+                    } else if y == 0 && x == mb[0].len() - 1 {
+                        mb[y][x] = '7';
+                    } else {
+                        mb[y][x] = 'J';
+                    }
+                } else if nbs.len() == 3 {
+                    //boundary point
+                    if y == 0 {
+                        if blocks_left(mb, y, x)
+                            || (connects_right(mb, y, x) && connects_bot(mb, y, x))
+                        {
+                            mb[y][x] = 'F'
+                        }
+                        if blocks_right(mb, y, x)
+                            || (connects_left(mb, y, x) && connects_bot(mb, y, x))
+                        {
+                            mb[y][x] = '7'
+                        }
+                    } else if y == mb.len() - 1 {
+                        if blocks_left(mb, y, x)
+                            || (connects_right(mb, y, x) && connects_top(mb, y, x))
+                        {
+                            mb[y][x] = 'L'
+                        }
+                        if blocks_right(mb, y, x)
+                            || (connects_left(mb, y, x) && connects_top(mb, y, x))
+                        {
+                            mb[y][x] = 'J'
+                        }
+                    } else if x == 0 {
+                        if blocks_top(mb, y, x)
+                            || (connects_right(mb, y, x) && connects_bot(mb, y, x))
+                        {
+                            mb[y][x] = 'F'
+                        }
+                        if blocks_bot(mb, y, x)
+                            || (connects_right(mb, y, x) && connects_top(mb, y, x))
+                        {
+                            mb[y][x] = 'L'
+                        }
+                    } else {
+                        if blocks_top(mb, y, x)
+                            || (connects_left(mb, y, x) && connects_bot(mb, y, x))
+                        {
+                            mb[y][x] = '7'
+                        }
+                        if blocks_bot(mb, y, x)
+                            || (connects_left(mb, y, x) && connects_top(mb, y, x))
+                        {
+                            mb[y][x] = 'J'
+                        }
+                    }
+                } else {
+                    if (connects_left(mb, y, x) && connects_top(mb, y, x))
+                        || (blocks_bot(mb, y, x) && blocks_right(mb, y, x))
+                    {
+                        mb[y][x] = 'J'
+                    } else if (connects_right(mb, y, x) && connects_top(mb, y, x))
+                        || (blocks_bot(mb, y, x) && blocks_left(mb, y, x))
+                    {
+                        mb[y][x] = 'L'
+                    } else if (connects_left(mb, y, x) && connects_bot(mb, y, x))
+                        || (blocks_top(mb, y, x) && blocks_right(mb, y, x))
+                    {
+                        mb[y][x] = '7'
+                    } else if (connects_right(mb, y, x) && connects_bot(mb, y, x))
+                        || (blocks_top(mb, y, x) && blocks_left(mb, y, x))
+                    {
+                        mb[y][x] = 'F'
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn get_connection(mb: &mut Grid) {
+    for y in 0..mb.len() {
+        for x in 0..mb[0].len() {
+            if mb[y][x] == '.' {
+                if (connects_left(mb, y, x) && connects_right(mb, y, x))
+                    || (blocks_top(mb, y, x) && blocks_bot(mb, y, x))
+                {
+                    mb[y][x] = '-';
+                }
+                if connects_top(mb, y, x) && connects_bot(mb, y, x)
+                    || (blocks_left(mb, y, x) && blocks_right(mb, y, x))
+                {
+                    mb[y][x] = '|';
+                }
+            }
+        }
+    }
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -43,6 +242,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let start = Instant::now();
+
+    loop {
+        let mb = mainboard.clone();
+        get_corners(&mut mainboard);
+        get_connection(&mut mainboard);
+
+        if mb == mainboard {
+            break;
+        }
+    }
+    println!("{mainboard}");
 
     let time = get_print_time(&mainboard);
 
