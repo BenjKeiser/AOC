@@ -1,4 +1,4 @@
-//use std::collections::BTreeSet;
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::ffi::OsString;
 use std::time::Instant;
@@ -136,114 +136,167 @@ fn is_dot(mb: &Grid, pos: &Point, dir: &Direction) -> bool {
     false
 }
 
-fn get_corners(mb: &mut Grid) {
-    for y in 0..mb.len() {
-        for x in 0..mb[0].len() {
-            if mb[y][x] == '.' {
-                let pos = Point { x: x, y: y };
-                let nbs = mb.get_neighbours(&pos, false);
-                if nbs.len() == 2 {
-                    //corner point
-                    if y == 0 && x == 0 {
-                        mb[y][x] = 'F';
-                    } else if y == mb.len() - 1 && x == 0 {
-                        mb[y][x] = 'L';
-                    } else if y == 0 && x == mb[0].len() - 1 {
-                        mb[y][x] = '7';
-                    } else {
-                        mb[y][x] = 'J';
-                    }
-                } else if nbs.len() == 3 {
-                    //boundary point
-                    if y == 0 {
-                        if blocks_left(mb, y, x)
-                            || (connects_right(mb, y, x) && connects_bot(mb, y, x))
-                        {
-                            mb[y][x] = 'F'
-                        }
-                        if blocks_right(mb, y, x)
-                            || (connects_left(mb, y, x) && connects_bot(mb, y, x))
-                        {
-                            mb[y][x] = '7'
-                        }
-                    } else if y == mb.len() - 1 {
-                        if blocks_left(mb, y, x)
-                            || (connects_right(mb, y, x) && connects_top(mb, y, x))
-                        {
-                            mb[y][x] = 'L'
-                        }
-                        if blocks_right(mb, y, x)
-                            || (connects_left(mb, y, x) && connects_top(mb, y, x))
-                        {
-                            mb[y][x] = 'J'
-                        }
-                    } else if x == 0 {
-                        if blocks_top(mb, y, x)
-                            || (connects_right(mb, y, x) && connects_bot(mb, y, x))
-                        {
-                            mb[y][x] = 'F'
-                        }
-                        if blocks_bot(mb, y, x)
-                            || (connects_right(mb, y, x) && connects_top(mb, y, x))
-                        {
-                            mb[y][x] = 'L'
-                        }
-                    } else {
-                        if blocks_top(mb, y, x)
-                            || (connects_left(mb, y, x) && connects_bot(mb, y, x))
-                        {
-                            mb[y][x] = '7'
-                        }
-                        if blocks_bot(mb, y, x)
-                            || (connects_left(mb, y, x) && connects_top(mb, y, x))
-                        {
-                            mb[y][x] = 'J'
-                        }
-                    }
-                } else {
-                    if (connects_left(mb, y, x) && connects_top(mb, y, x))
-                        || (blocks_bot(mb, y, x) && blocks_right(mb, y, x))
-                    {
-                        mb[y][x] = 'J'
-                    } else if (connects_right(mb, y, x) && connects_top(mb, y, x))
-                        || (blocks_bot(mb, y, x) && blocks_left(mb, y, x))
-                    {
-                        mb[y][x] = 'L'
-                    } else if (connects_left(mb, y, x) && connects_bot(mb, y, x))
-                        || (blocks_top(mb, y, x) && blocks_right(mb, y, x))
-                    {
-                        mb[y][x] = '7'
-                    } else if (connects_right(mb, y, x) && connects_bot(mb, y, x))
-                        || (blocks_top(mb, y, x) && blocks_left(mb, y, x))
-                    {
-                        mb[y][x] = 'F'
-                    }
+fn get_corner(mb: &mut Grid, y: usize, x: usize) -> bool {
+    if mb[y][x] == '.' {
+        let pos = Point { x: x, y: y };
+        let nbs = mb.get_neighbours(&pos, false);
+        if nbs.len() == 2 {
+            //corner point
+            if y == 0 && x == 0 {
+                mb[y][x] = 'F';
+                return true;
+            } else if y == mb.len() - 1 && x == 0 {
+                mb[y][x] = 'L';
+                return true;
+            } else if y == 0 && x == mb[0].len() - 1 {
+                mb[y][x] = '7';
+                return true;
+            } else {
+                mb[y][x] = 'J';
+                return true;
+            }
+        } else if nbs.len() == 3 {
+            //boundary point
+            if y == 0 {
+                if blocks_left(mb, y, x) || (connects_right(mb, y, x) && connects_bot(mb, y, x)) {
+                    mb[y][x] = 'F';
+                    return true;
                 }
+                if blocks_right(mb, y, x) || (connects_left(mb, y, x) && connects_bot(mb, y, x)) {
+                    mb[y][x] = '7';
+                    return true;
+                }
+            } else if y == mb.len() - 1 {
+                if blocks_left(mb, y, x) || (connects_right(mb, y, x) && connects_top(mb, y, x)) {
+                    mb[y][x] = 'L';
+                    return true;
+                }
+                if blocks_right(mb, y, x) || (connects_left(mb, y, x) && connects_top(mb, y, x)) {
+                    mb[y][x] = 'J';
+                    return true;
+                }
+            } else if x == 0 {
+                if blocks_top(mb, y, x) || (connects_right(mb, y, x) && connects_bot(mb, y, x)) {
+                    mb[y][x] = 'F';
+                    return true;
+                }
+                if blocks_bot(mb, y, x) || (connects_right(mb, y, x) && connects_top(mb, y, x)) {
+                    mb[y][x] = 'L';
+                    return true;
+                }
+            } else {
+                if blocks_top(mb, y, x) || (connects_left(mb, y, x) && connects_bot(mb, y, x)) {
+                    mb[y][x] = '7';
+                    return true;
+                }
+                if blocks_bot(mb, y, x) || (connects_left(mb, y, x) && connects_top(mb, y, x)) {
+                    mb[y][x] = 'J';
+                    return true;
+                }
+            }
+        } else {
+            if (connects_left(mb, y, x) && connects_top(mb, y, x))
+                || (blocks_bot(mb, y, x) && blocks_right(mb, y, x))
+            {
+                mb[y][x] = 'J';
+                return true;
+            } else if (connects_right(mb, y, x) && connects_top(mb, y, x))
+                || (blocks_bot(mb, y, x) && blocks_left(mb, y, x))
+            {
+                mb[y][x] = 'L';
+                return true;
+            } else if (connects_left(mb, y, x) && connects_bot(mb, y, x))
+                || (blocks_top(mb, y, x) && blocks_right(mb, y, x))
+            {
+                mb[y][x] = '7';
+                return true;
+            } else if (connects_right(mb, y, x) && connects_bot(mb, y, x))
+                || (blocks_top(mb, y, x) && blocks_left(mb, y, x))
+            {
+                mb[y][x] = 'F';
+                return true;
             }
         }
     }
+    false
 }
 
-fn get_connection(mb: &mut Grid) {
+fn get_corners(mb: &mut Grid) -> bool {
+    let mut ret = false;
     for y in 0..mb.len() {
         for x in 0..mb[0].len() {
-            if mb[y][x] == '.' {
-                if (connects_left(mb, y, x) && connects_right(mb, y, x))
-                    || (blocks_top(mb, y, x) && blocks_bot(mb, y, x))
-                {
-                    mb[y][x] = '-';
-                }
-                if connects_top(mb, y, x) && connects_bot(mb, y, x)
-                    || (blocks_left(mb, y, x) && blocks_right(mb, y, x))
-                {
-                    mb[y][x] = '|';
-                }
+            if get_corner(mb, y, x) {
+                ret = true;
             }
         }
     }
+    ret
 }
 
-/*/
+fn get_connection(mb: &mut Grid, y: usize, x: usize) -> bool {
+    if mb[y][x] == '.' {
+        if (connects_left(mb, y, x) && connects_right(mb, y, x))
+            || (blocks_top(mb, y, x) && blocks_bot(mb, y, x))
+        {
+            mb[y][x] = '-';
+            return true;
+        }
+        if connects_top(mb, y, x) && connects_bot(mb, y, x)
+            || (blocks_left(mb, y, x) && blocks_right(mb, y, x))
+        {
+            mb[y][x] = '|';
+            return true;
+        }
+    }
+    false
+}
+
+fn get_connections(mb: &mut Grid) -> bool {
+    let mut ret = false;
+    for y in 0..mb.len() {
+        for x in 0..mb[0].len() {
+            if get_connection(mb, y, x) {
+                ret = true;
+            }
+        }
+    }
+    ret
+}
+
+/*
+fn get_expanded_border_points(
+    mb: &Grid,
+    points: &BTreeSet<(usize, usize)>,
+) -> ((usize, usize), (usize, usize)) {
+    let mut y_min = mb.len();
+    let mut y_max = 0;
+    let mut x_min = mb[0].len();
+    let mut x_max = 0;
+
+    for p in points {
+        y_min = p.0.min(y_min);
+        y_max = p.0.max(y_max);
+        x_min = p.1.min(x_min);
+        x_max = p.1.max(x_max);
+    }
+
+    if y_min > 0 {
+        y_min -= 1;
+    }
+    if x_min > 0 {
+        x_min -= 1;
+    }
+    if y_max < mb.len() - 1 {
+        y_max += 1;
+    }
+    if x_max < mb[0].len() - 1 {
+        x_max += 1;
+    }
+
+    ((y_min, y_max), (x_min, x_max))
+}
+*/
+
 fn get_group(mb: &Grid, pos: &Point, visited: &mut Vec<Vec<bool>>) -> BTreeSet<(usize, usize)> {
     let mut group = BTreeSet::new();
 
@@ -251,9 +304,10 @@ fn get_group(mb: &Grid, pos: &Point, visited: &mut Vec<Vec<bool>>) -> BTreeSet<(
     queue.push(*pos);
     while !queue.is_empty() {
         if let Some(p) = queue.pop() {
-            if !visited[p.y][p.x] {
-                visited[p.y][p.x] = true;
-                if mb[p.y][p.x] == '.' {
+            if mb[p.y][p.x] == '.' {
+                if !visited[p.y][p.x] {
+                    visited[p.y][p.x] = true;
+
                     group.insert((p.y, p.x));
                     let mut nbs = mb.get_neighbours(&p, false);
                     queue.append(&mut nbs);
@@ -265,6 +319,28 @@ fn get_group(mb: &Grid, pos: &Point, visited: &mut Vec<Vec<bool>>) -> BTreeSet<(
     group
 }
 
+fn fill_group(mb: &mut Grid, group: &BTreeSet<(usize, usize)>) {
+    let mut result;
+    loop {
+        result = false;
+        for p in group.iter() {
+            if get_corner(mb, p.0, p.1) {
+                result = true;
+            }
+        }
+        for p in group.iter() {
+            if get_connection(mb, p.0, p.1) {
+                result = true;
+            }
+        }
+
+        if !result {
+            break;
+        }
+    }
+}
+
+/*
 fn get_groups(mb: &Grid) -> Vec<BTreeSet<(usize, usize)>> {
     let mut groups = Vec::new();
 
@@ -283,8 +359,7 @@ fn get_groups(mb: &Grid) -> Vec<BTreeSet<(usize, usize)>> {
 
     groups
 }
-
-*/
+    */
 
 fn get_start(mb: &Grid) -> Option<Point> {
     if mb[0][0] == 'F' {
@@ -456,6 +531,7 @@ fn explore(
     from: &Point,
     target: &Point,
     visited: &mut Vec<Vec<bool>>,
+    scratchvis: &mut Vec<Vec<bool>>,
 ) -> Option<Grid> {
     if pos != target {
         if !visited[pos.y][pos.x] {
@@ -464,25 +540,32 @@ fn explore(
                 let nbs = get_next(mb, pos);
                 for n in nbs {
                     if n != *from {
-                        if let Some(g) = explore(mb, &n, pos, target, visited) {
+                        if let Some(g) = explore(mb, &n, pos, target, visited, scratchvis) {
                             return Some(g);
-                        } 
-                    }
-                }
-            } else {
-                let ps = get_possible_dot(mb, pos, from);
-                for p in ps {
-                    mb[pos.y][pos.x] = p;
-                    let nbs = get_next(mb, pos);
-                    for n in nbs {
-                        if n != *from {
-                            if let Some(g) = explore(mb, &n, pos, target, visited) {
-                                return Some(g);
-                            } 
                         }
                     }
                 }
-                mb[pos.y][pos.x] = '.';
+            } else {
+                let g = get_group(mb, pos, scratchvis);
+                for ls in g.iter() {
+                    scratchvis[ls.0][ls.1] = false;
+                }
+                let ps = get_possible_dot(mb, pos, from);
+                for p in ps {
+                    mb[pos.y][pos.x] = p;
+                    fill_group(mb, &g);
+                    let nbs = get_next(mb, pos);
+                    for n in nbs {
+                        if n != *from {
+                            if let Some(g) = explore(mb, &n, pos, target, visited, scratchvis) {
+                                return Some(g);
+                            }
+                        }
+                    }
+                    for ls in g.iter() {
+                        mb[ls.0][ls.1] = '.'
+                    }
+                }
             }
             visited[pos.y][pos.x] = false;
         }
@@ -500,6 +583,23 @@ fn explore(
     None
 }
 
+fn fill_known(mb: &mut Grid) {
+    let mut result;
+    loop {
+        result = false;
+        if get_corners(mb) {
+            result = true;
+        }
+        if get_connections(mb) {
+            result = true;
+        }
+
+        if !result {
+            break;
+        }
+    }
+}
+
 fn find_path(mb: &Grid, start: &Point) -> Option<Grid> {
     let n = get_next(mb, start);
 
@@ -508,7 +608,16 @@ fn find_path(mb: &Grid, start: &Point) -> Option<Grid> {
 
     let mut mainb = mb.clone();
 
-    if let Some(mainboard) = explore(&mut mainb, &n[0], start, start, &mut visited) {
+    let mut scratchvis = vec![vec![false; mb[0].len()]; mb.len()];
+
+    if let Some(mainboard) = explore(
+        &mut mainb,
+        &n[0],
+        start,
+        start,
+        &mut visited,
+        &mut scratchvis,
+    ) {
         return Some(mainboard);
     }
     None
@@ -524,15 +633,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let start = Instant::now();
 
-    loop {
-        let mb = mainboard.clone();
-        get_corners(&mut mainboard);
-        get_connection(&mut mainboard);
-
-        if mb == mainboard {
-            break;
-        }
-    }
+    fill_known(&mut mainboard);
 
     let time = get_print_time(&mainboard);
 
@@ -547,13 +648,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     let start = Instant::now();
 
-    /*
-    let groups = get_groups(&mainboard);
-    for g in groups {
-        println!("{g:?}");
-    }
-    */
-
     if let Some(sp) = get_start(&mainboard) {
         if let Some(mb) = find_path(&mainboard, &sp) {
             let time = get_print_time(&mb);
@@ -567,7 +661,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 duration.subsec_nanos() % 1000
             );
         } else {
-            println!("Part 2: No solution found!");
+            println!("Part2: No solution found!");
         }
     } else {
         println!("No Start found!");

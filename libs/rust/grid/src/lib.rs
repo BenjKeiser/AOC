@@ -29,6 +29,19 @@ impl Grid {
         Grid(grid)
     }
 
+    //includes _max indices
+    pub fn get_subset(&self, y_min: usize, y_max: usize, x_min: usize, x_max: usize) -> Grid {
+        let mut grid = Grid::with_size(y_max - y_min + 1, x_max - x_min + 1, '.');
+        
+        for y in y_min..=y_max {
+            for x in x_min..=x_max {
+                grid[y-y_min][x-x_min] = self[y][x];
+            }
+        }
+
+        grid
+    }
+
     pub fn is_move_valid(&self, pos: &Point, dir: &Direction) -> bool {
         match dir {
             Direction { x: -1, y: 0 } => pos.x > 0,
