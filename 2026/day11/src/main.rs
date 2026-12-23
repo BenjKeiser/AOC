@@ -48,6 +48,57 @@ fn run_program(program: &Vec<Instruction>, initial: i64) -> i64 {
     acc
 }
 
+fn reverse_program(program: &[Instruction], target: i64) -> Vec<(i64, i64)> {
+    // set of acc values as sorted, disjoint, inclusive ranges
+    let mut ranges: Vec<(i64, i64)> = vec![(target, target)];
+
+    for inst in program.iter().rev() {
+        let mut next = Vec::with_capacity(ranges.len() * 2);
+        // inverse of the applied op on a range
+        let inv = |(lo, hi): (i64, i64)| match inst.op {
+            '+' => (lo - inst.val, hi - inst.val),
+            '-' => (inst.val - hi, inst.val - lo),
+            _ => unreachable!(),
+        };
+        // range where the condition is true
+        let (tlo, thi) = match &inst.cond {
+            None => (i64::MIN, i64::MAX),
+            Some(c) => match c.comp {
+                '<' => (i64::MIN, c.val - 1),
+                '>' => (c.val + 1, i64::MAX),
+                _ => unreachable!(),
+            },
+        };
+        for &r in &ranges {
+            // op applied: preimage must satisfy the condition
+            let (a, b) = inv(r);
+            let (a, b) = (a.max(tlo), b.min(thi));
+            if a <= b { next.push((a, b)); }
+            // op skipped: value unchanged, condition must be false
+            if inst.cond.is_some() {
+                let (lo, hi) = r;
+                if tlo == i64::MIN {
+                    let a = lo.max(thi + 1);
+                    if a <= hi { next.push((a, hi)); }
+                } else {
+                    let b = hi.min(tlo - 1);
+                    if lo <= b { next.push((lo, b)); }
+                }
+            }
+        }
+        // merge overlapping / adjacent ranges
+        next.sort_unstable();
+        ranges.clear();
+        for (lo, hi) in next {
+            match ranges.last_mut() {
+                Some(last) if lo <= last.1.saturating_add(1) => last.1 = last.1.max(hi),
+                _ => ranges.push((lo, hi)),
+            }
+        }
+    }
+    ranges
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let file_path = get_first_arg()?;
 
@@ -126,11 +177,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     );
     let start = Instant::now();
 
+    let ranges = reverse_program(&program, 2026);
+    let location: i64 = ranges.iter().map(|(a, b)| b - a + 1).sum();
+
     let duration = start.elapsed();
 
     println!(
         "Part2: {} | {}s {}ms {}µs {}ns",
-        2,
+        location,
         duration.as_secs(),
         duration.subsec_millis(),
         duration.subsec_micros() % 1000,
