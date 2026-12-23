@@ -319,7 +319,88 @@ fn get_group(mb: &Grid, pos: &Point, visited: &mut Vec<Vec<bool>>) -> BTreeSet<(
     group
 }
 
-fn fill_group(mb: &mut Grid, group: &BTreeSet<(usize, usize)>) {
+fn sanity_check_dot(mb: &Grid, p: &Point) -> bool {
+    let mut possible_connections = 4;
+    if blocks_top(mb, p.y, p.x) {
+        possible_connections -= 1;
+    }
+
+    if blocks_bot(mb, p.y, p.x) {
+        possible_connections -= 1;
+    }
+
+    if blocks_left(mb, p.y, p.x) {
+        possible_connections -= 1;
+    }
+
+    if blocks_right(mb, p.y, p.x) {
+        possible_connections -= 1;
+    }
+
+    if possible_connections < 2 {
+        return false;
+    }
+
+    let mut connections = 0;
+    if connects_top(mb, p.y, p.x) {
+        connections += 1;
+    }
+
+    if connects_bot(mb, p.y, p.x) {
+        connections += 1;
+    }
+
+    if connects_left(mb, p.y, p.x) {
+        connections += 1;
+    }
+
+    if connects_right(mb, p.y, p.x) {
+        connections += 1;
+    }
+
+    if connections > 2 {
+        return false;
+    }
+
+
+    true
+}
+
+fn sanity_check_point(mb: &Grid, p: &Point) -> bool {
+    match mb[p.y][p.x] {
+        '|' | '-' | 'F' | '7' | 'L' | 'J' => {
+            let ns = get_next(mb, p);
+            if ns.len() != 2 {
+                return false;
+            }
+        }
+        '.' => {return sanity_check_dot(mb, p);}
+        _ => {
+            return true;
+        }
+    }
+    true
+}
+
+fn sanity_check_group(mb: &Grid, group: &BTreeSet<(usize, usize)>) -> bool {
+    for p in group.iter() {
+        let point = Point { y: p.0, x: p.1 };
+        if !sanity_check_point(mb, &point) {
+            return false;
+        }
+
+        let nbs = mb.get_neighbours(&point, false);
+        for n in nbs {
+            if !sanity_check_point(mb, &n) {
+                return false;
+            }
+        }
+    }
+
+    true
+}
+
+fn fill_group(mb: &mut Grid, group: &BTreeSet<(usize, usize)>) -> bool {
     let mut result;
     loop {
         result = false;
@@ -338,6 +419,8 @@ fn fill_group(mb: &mut Grid, group: &BTreeSet<(usize, usize)>) {
             break;
         }
     }
+
+    sanity_check_group(mb, group)
 }
 
 /*
@@ -553,12 +636,13 @@ fn explore(
                 let ps = get_possible_dot(mb, pos, from);
                 for p in ps {
                     mb[pos.y][pos.x] = p;
-                    fill_group(mb, &g);
-                    let nbs = get_next(mb, pos);
-                    for n in nbs {
-                        if n != *from {
-                            if let Some(g) = explore(mb, &n, pos, target, visited, scratchvis) {
-                                return Some(g);
+                    if fill_group(mb, &g) {
+                        let nbs = get_next(mb, pos);
+                        for n in nbs {
+                            if n != *from {
+                                if let Some(g) = explore(mb, &n, pos, target, visited, scratchvis) {
+                                    return Some(g);
+                                }
                             }
                         }
                     }
