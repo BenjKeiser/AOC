@@ -319,6 +319,52 @@ fn get_group(mb: &Grid, pos: &Point, visited: &mut Vec<Vec<bool>>) -> BTreeSet<(
     group
 }
 
+/// Can the path still continue from pos through all `remaining` unvisited cells back to target?
+/// Two cells are linked only if both of them can open towards each other.
+fn is_connected(
+    mb: &Grid,
+    pos: &Point,
+    from: &Point,
+    target: &Point,
+    visited: &Vec<Vec<bool>>,
+    scratchvis: &mut Vec<Vec<bool>>,
+    remaining: usize,
+) -> bool {
+    let mut reached = Vec::new();
+    let mut found_target = false;
+
+    let mut queue = Vec::new();
+    queue.push(*pos);
+    while let Some(p) = queue.pop() {
+        let nbs: Vec<Point> = if mb[p.y][p.x] == '.' {
+            mb.get_neighbours(&p, false)
+                .into_iter()
+                .filter(|n| mb[n.y][n.x] == '.' || get_next(mb, n).contains(&p))
+                .collect()
+        } else {
+            get_next(mb, &p)
+        };
+        for n in nbs {
+            if p == *pos && n == *from {
+                continue;
+            }
+            if n == *target {
+                found_target = true;
+            } else if !visited[n.y][n.x] && !scratchvis[n.y][n.x] {
+                scratchvis[n.y][n.x] = true;
+                reached.push(n);
+                queue.push(n);
+            }
+        }
+    }
+
+    for r in reached.iter() {
+        scratchvis[r.y][r.x] = false;
+    }
+
+    found_target && reached.len() == remaining
+}
+
 fn sanity_check_dot(mb: &Grid, p: &Point) -> bool {
     let mut possible_connections = 4;
     if blocks_top(mb, p.y, p.x) {
@@ -615,15 +661,17 @@ fn explore(
     target: &Point,
     visited: &mut Vec<Vec<bool>>,
     scratchvis: &mut Vec<Vec<bool>>,
+    remaining: &mut usize,
 ) -> Option<Grid> {
     if pos != target {
         if !visited[pos.y][pos.x] {
             visited[pos.y][pos.x] = true;
+            *remaining -= 1;
             if mb[pos.y][pos.x] != '.' {
                 let nbs = get_next(mb, pos);
                 for n in nbs {
                     if n != *from {
-                        if let Some(g) = explore(mb, &n, pos, target, visited, scratchvis) {
+                        if let Some(g) = explore(mb, &n, pos, target, visited, scratchvis, remaining) {
                             return Some(g);
                         }
                     }
@@ -636,11 +684,15 @@ fn explore(
                 let ps = get_possible_dot(mb, pos, from);
                 for p in ps {
                     mb[pos.y][pos.x] = p;
-                    if fill_group(mb, &g) {
+                    if fill_group(mb, &g)
+                        && is_connected(mb, pos, from, target, visited, scratchvis, *remaining)
+                    {
                         let nbs = get_next(mb, pos);
                         for n in nbs {
                             if n != *from {
-                                if let Some(g) = explore(mb, &n, pos, target, visited, scratchvis) {
+                                if let Some(g) =
+                                    explore(mb, &n, pos, target, visited, scratchvis, remaining)
+                                {
                                     return Some(g);
                                 }
                             }
@@ -651,6 +703,7 @@ fn explore(
                     }
                 }
             }
+            *remaining += 1;
             visited[pos.y][pos.x] = false;
         }
     } else {
@@ -694,17 +747,18 @@ fn find_path(mb: &Grid, start: &Point) -> Option<Grid> {
 
     let mut scratchvis = vec![vec![false; mb[0].len()]; mb.len()];
 
-    if let Some(mainboard) = explore(
+    // unvisited non-'#' cells, the start is already on the path
+    let mut remaining = mb.iter().flatten().filter(|&&c| c != '#').count() - 1;
+
+    explore(
         &mut mainb,
         &n[0],
         start,
         start,
         &mut visited,
         &mut scratchvis,
-    ) {
-        return Some(mainboard);
-    }
-    None
+        &mut remaining,
+    )
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -733,7 +787,14 @@ fn main() -> Result<(), Box<dyn Error>> {
     let start = Instant::now();
 
     if let Some(sp) = get_start(&mainboard) {
-        if let Some(mb) = find_path(&mainboard, &sp) {
+        // the recursion goes one level per cell of the loop (~19k): run it on a bigger stack
+        let board = mainboard.clone();
+        let path = std::thread::Builder::new()
+            .stack_size(512 * 1024 * 1024)
+            .spawn(move || find_path(&board, &sp))?
+            .join()
+            .expect("search thread panicked");
+        if let Some(mb) = path {
             let time = get_print_time(&mb);
             let duration = start.elapsed();
             println!(
